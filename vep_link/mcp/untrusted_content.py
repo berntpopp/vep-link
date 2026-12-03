@@ -31,7 +31,7 @@ def fence_untrusted_text(raw: str, *, source: str, record_id: str) -> dict[str, 
         "provenance": {
             "source": source,
             "record_id": record_id,
-            "retrieved_at": datetime.now(UTC).isoformat(),
+            "retrieved_at": datetime.now(UTC).isoformat().replace("+00:00", "Z"),
         },
         "raw_sha256": hashlib.sha256(raw.encode("utf-8")).hexdigest(),
     }

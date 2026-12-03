@@ -1,6 +1,6 @@
 # Keep Docker build contexts small and reproducible.
 
-.git
+.git/
 .github/
 .gitignore
 .gitattributes
@@ -41,6 +41,10 @@ docs/
 scripts/
 tests/
 data/
+datasets/
+corpus/
+output/
+outputs/
 *.db
 *.sqlite
 *.sqlite3

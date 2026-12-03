@@ -6,6 +6,17 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [1.3.2] - 2026-12-03
+
+### Fixed
+
+- Formatted `untrusted_text` `provenance.retrieved_at` as RFC 3339 UTC-Z (`Z` suffix) in `vep_link/mcp/untrusted_content.py`.
+
+### Changed
+
+- Updated `python:3.14-slim` base image digest and pinned container `app` UID/GID to `999:999` in `docker/Dockerfile`; tightened `.dockerignore` and removed unused `orjson` dependency.
+- Updated vendored conformance checks for RFC 3339 UTC-Z timestamps, split CI static checks (`lint-all`) from coverage runs, pinned `uv` cache/version in the conformance workflow, and added workflow timeouts in `security.yml`.
+
 ## [1.3.1] - 2026-11-26
 
 ### Fixed

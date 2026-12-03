@@ -36,12 +36,15 @@ Two things are checked:
 from __future__ import annotations
 
 import hashlib
+import json
+from pathlib import Path
 
+import jsonschema
 import pytest
 
 from tests.fixtures import VEP_REGION_MISSENSE
 from vep_link.exceptions import ResponseTooLargeError
-from vep_link.mcp.untrusted_content import enforce_untrusted_text_limits
+from vep_link.mcp.untrusted_content import enforce_untrusted_text_limits, fence_untrusted_text
 from vep_link.models.responses import (
     GnomadFrequency,
     LiftoverResult,
@@ -204,3 +207,38 @@ def test_fenced_object_count_over_ceiling_fails_closed() -> None:
     enforce_untrusted_text_limits([row], max_objects=3)
     with pytest.raises(ResponseTooLargeError):
         enforce_untrusted_text_limits([row, row], max_objects=3)
+
+
+def test_fenced_untrusted_text_and_clinvar_somatic_validate_against_envelope_v1_2_schema() -> None:
+    """C11 UTC-Z: fenced provenance.retrieved_at must end with Z and validate v1.2 schema."""
+    schema_path = Path(__file__).resolve().parents[1] / "conformance" / "envelope-v1.2.schema.json"
+    schema = json.loads(schema_path.read_text(encoding="utf-8"))
+
+    fenced = fence_untrusted_text(
+        "Melanoma (Tier I)",
+        source="ensembl_vep",
+        record_id="rs123#clinvar_somatic_classification",
+    )
+    retrieved_at = fenced["provenance"]["retrieved_at"]
+    assert retrieved_at.endswith("Z")
+    assert "+00:00" not in retrieved_at
+
+    annotation = build_annotation(
+        VEP_REGION_MISSENSE[0], variant_id="1-1000-A-T", assembly="GRCh38"
+    )
+    colocated_fenced = annotation["colocated_variants"][0]["clinvar_somatic_classification"]
+    assert colocated_fenced["provenance"]["retrieved_at"].endswith("Z")
+
+    for payload in ({"fenced": fenced}, annotation):
+        envelope = {
+            "success": True,
+            "result": payload,
+            "_meta": {
+                "request_id": "req-1",
+                "elapsed_ms": 1.0,
+                "source": "ensembl_vep",
+                "data_version": "live",
+                "retrieved_at": "2026-01-01T00:00:00Z",
+            },
+        }
+        jsonschema.validate(envelope, schema)
