@@ -33,13 +33,13 @@ def _add_static_fields(_logger: Any, _name: str, event_dict: dict[str, Any]) -> 
 
 
 def _configure_stdlib_logging(level: str) -> None:
-    """Route stdlib logging to stdout and tame noisy third-party loggers."""
+    """Route stdlib logging to stderr and tame noisy third-party loggers."""
     root_logger = logging.getLogger()
     root_logger.setLevel(getattr(logging, level.upper()))
     for handler in root_logger.handlers[:]:
         root_logger.removeHandler(handler)
 
-    handler = logging.StreamHandler(sys.stdout)
+    handler = logging.StreamHandler(sys.stderr)
     handler.setFormatter(logging.Formatter("%(message)s"))
     handler.setLevel(getattr(logging, level.upper()))
     root_logger.addHandler(handler)
@@ -79,7 +79,7 @@ def _configure_structlog(level: str, log_format: str) -> None:
     structlog.configure(
         processors=processors,
         wrapper_class=structlog.make_filtering_bound_logger(getattr(logging, level.upper())),
-        logger_factory=structlog.PrintLoggerFactory(file=sys.stdout),
+        logger_factory=structlog.PrintLoggerFactory(file=sys.stderr),
         cache_logger_on_first_use=True,
     )
 
