@@ -77,8 +77,8 @@ mirror, no bundle and no ingest: freshness is whatever Ensembl currently serves.
 annotation carries a `provenance` block stamping the data source, assembly, endpoint and
 retrieval time. The public endpoint needs no API key, and its precomputed CADD, REVEL,
 AlphaMissense and GERP predictors are enabled by
-default (`dbNSFP`, `SpliceAI` and `LoF` are allowlisted but only run on self-hosted VEP
-instances — see [architecture](docs/architecture.md#default-on-predictors)).
+default. The LoF (LOFTEE), NMD and SpliceAI plugins run on request via `vep_options`
+(see [architecture](docs/architecture.md#default-on-predictors)).
 
 The data are Ensembl's, not this repository's: consult
 [Ensembl's legal notice](https://www.ensembl.org/info/about/legal/disclaimer.html) for the

@@ -273,18 +273,37 @@ async def test_annotate_variant_disallowed_option_is_invalid_input(facade) -> No
     assert data["fallback_tool"] == "get_capabilities"
 
 
-async def test_annotate_variant_spliceai_note(facade, stub_service: StubService) -> None:
+async def test_annotate_variant_dbnsfp_note(facade, stub_service: StubService) -> None:
     data = structured(
         await facade.call_tool(
-            "annotate_variant", {"variant": "1-1000-A-T", "vep_options": {"SpliceAI": "1"}}
+            "annotate_variant", {"variant": "1-1000-A-T", "vep_options": {"dbNSFP": "REVEL_score"}}
         )
     )
-    # SpliceAI is allowlisted but instance-dependent -> surfaced in a note.
-    assert "note" in data
-    assert "instance" in data["note"].lower() or "Ensembl REST" in data["note"]
-    # The allowed option WAS forwarded to the service.
+    # dbNSFP is forwarded but its output is not surfaced -> said in a note.
+    assert "not surface" in data["note"]
     _, kwargs = stub_service.calls[-1]
-    assert kwargs["vep_options"] == {"SpliceAI": "1"}
+    assert kwargs["vep_options"] == {"dbNSFP": "REVEL_score"}
+
+
+async def test_annotate_variant_lof_nmd_spliceai_have_no_note(
+    facade, stub_service: StubService
+) -> None:
+    # The public REST runs these plugins (#151); no "instance-dependent" note.
+    opts = {"LoF": "1", "NMD": "1", "SpliceAI": "1"}
+    data = structured(
+        await facade.call_tool("annotate_variant", {"variant": "1-1000-A-T", "vep_options": opts})
+    )
+    assert "note" not in data
+    _, kwargs = stub_service.calls[-1]
+    assert kwargs["vep_options"] == opts
+
+
+def test_plugin_note_flags_nmd_on_grch37_only() -> None:
+    from vep_link.mcp.tools._common import plugin_note
+
+    assert plugin_note({"NMD": "1"}, "GRCh38") is None
+    assert "GRCh37" in plugin_note({"NMD": "1", "LoF": "1"}, "GRCh37")
+    assert "['LoF']" not in plugin_note({"NMD": "1", "LoF": "1"}, "GRCh37")
 
 
 # ---------------------------------------------------------------------------

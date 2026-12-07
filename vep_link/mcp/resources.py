@@ -159,11 +159,12 @@ _NOTES = [
         "only for applicable (e.g. missense/coding) variants."
     ),
     (
-        "VEP plugins such as SpliceAI and dbNSFP are not run by the public "
-        "Ensembl REST API; they are instance-dependent and surfaced in a note "
-        "rather than silently dropped when an instance does not support them. "
-        "The scores people usually want from dbNSFP (REVEL, CADD, SIFT, PolyPhen, "
-        "AlphaMissense) are available via the dedicated toggles above."
+        "The public Ensembl REST also runs the LoF (LOFTEE), NMD (GRCh38 only) and "
+        "SpliceAI plugins on request (vep_options LoF=1, NMD=1, SpliceAI=1); their output "
+        "appears per transcript as lof/lof_filter/lof_flags/lof_info, nmd and "
+        "spliceai. dbNSFP is forwarded but not surfaced; the scores people "
+        "usually want from it (REVEL, CADD, SIFT, PolyPhen, AlphaMissense) are "
+        "available via the dedicated toggles above."
     ),
     (
         "GRCh38 is served from rest.ensembl.org and GRCh37 from "

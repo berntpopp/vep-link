@@ -77,8 +77,7 @@ def test_allowlist_includes_public_predictor_toggles() -> None:
     # Newly surfaced, callable scoring/annotation toggles.
     for flag in ("REVEL", "AlphaMissense", "EVE", "dbscSNV", "MaxEntScan", "mane_select"):
         assert flag in VEP_OPTION_ALLOWLIST
-    # Instance-dependent plugins stay allowlisted (requestable against a
-    # configured instance) but are not defaults.
-    for flag in ("SpliceAI", "dbNSFP", "LoF"):
+    # Plugins the public REST runs on request (#151) are allowlisted, not defaults.
+    for flag in ("SpliceAI", "dbNSFP", "LoF", "NMD"):
         assert flag in VEP_OPTION_ALLOWLIST
         assert flag not in DEFAULT_VEP_OPTIONS

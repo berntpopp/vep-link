@@ -7,9 +7,8 @@ stays focused on its own argument schema and service call:
 * :func:`validate_vep_options` -- enforce the caller-supplied VEP flag allowlist,
   raising :class:`~vep_link.exceptions.UpstreamInputError` (-> ``invalid_input``)
   on any disallowed key.
-* :func:`spliceai_dbnsfp_note` -- the instance-dependence note surfaced when a
-  caller requests a plugin (SpliceAI / dbNSFP) that the public Ensembl REST does
-  not run.
+* :func:`plugin_note` -- the note surfaced when a caller requests a plugin that
+  yields nothing here: dbNSFP (not surfaced) or NMD on GRCh37 (not run).
 * ``next_command`` helpers -- ready-to-call follow-up steps embedded in
   ``_meta.next_commands`` so a client can chain the canonical workflow.
 """
@@ -25,10 +24,12 @@ from vep_link.exceptions import EnsemblApiError, UpstreamInputError
 if TYPE_CHECKING:
     from vep_link.api.health import UpstreamHealth
 
-# Plugins that ARE allowlisted (so they can be sent to an instance that runs
-# them) but are NOT available on the public Ensembl REST API. Requesting one
-# yields an explanatory note rather than a silent drop.
-_INSTANCE_DEPENDENT_PLUGINS: frozenset[str] = frozenset({"SpliceAI", "dbNSFP", "LoF"})
+# Plugins the public Ensembl REST runs but whose output vep-link does not shape
+# (dbNSFP field names are caller-chosen). Requesting one yields a note rather
+# than a silent drop. LoF, NMD and SpliceAI ARE surfaced per transcript (#151).
+_UNSURFACED_PLUGINS: frozenset[str] = frozenset({"dbNSFP"})
+# Plugins grch37.rest.ensembl.org does not run (checked 2026-12-07).
+_NOT_ON_GRCH37: frozenset[str] = frozenset({"NMD"})
 
 
 def new_request_id() -> str:
@@ -56,23 +57,22 @@ def validate_vep_options(vep_options: dict[str, str] | None) -> None:
         )
 
 
-def spliceai_dbnsfp_note(vep_options: dict[str, str] | None) -> str | None:
-    """Return an instance-dependence note when a plugin flag is requested, else None.
-
-    SpliceAI / dbNSFP / LoF are valid (allowlisted) but are not run by the public
-    Ensembl REST API, so a caller who requests them is told the result depends on
-    the configured VEP instance rather than being silently misled.
-    """
+def plugin_note(vep_options: dict[str, str] | None, assembly: str) -> str | None:
+    """Return a note when a requested plugin yields no fields here, else None."""
     if not vep_options:
         return None
-    requested = sorted(set(vep_options) & _INSTANCE_DEPENDENT_PLUGINS)
-    if not requested:
-        return None
-    return (
-        f"VEP plugin(s) {requested} are instance-dependent and are not run by the "
-        "public Ensembl REST API; results for these fields are only populated "
-        "against a VEP instance configured with the plugin."
-    )
+    notes = []
+    unsurfaced = sorted(set(vep_options) & _UNSURFACED_PLUGINS)
+    if unsurfaced:
+        notes.append(
+            f"VEP plugin(s) {unsurfaced} are forwarded to Ensembl REST, but vep-link "
+            "does not surface their output. REVEL, CADD, SIFT, PolyPhen and "
+            "AlphaMissense are available as dedicated toggles."
+        )
+    absent = sorted(set(vep_options) & _NOT_ON_GRCH37) if assembly == "GRCh37" else []
+    if absent:
+        notes.append(f"VEP plugin(s) {absent} are not run by the GRCh37 Ensembl REST; use GRCh38.")
+    return " ".join(notes) or None
 
 
 def next_command(tool: str, arguments: dict[str, Any]) -> dict[str, Any]:

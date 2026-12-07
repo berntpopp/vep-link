@@ -254,8 +254,8 @@ vcf_string
 # precomputed predictor scores served by the public REST
 CADD, REVEL, AlphaMissense, Conservation, Blosum62, EVE, dbscSNV, MaxEntScan,
 GeneSplicer, Phenotypes
-# instance-dependent plugins (not run by the public REST)
-SpliceAI, dbNSFP, LoF
+# plugins the public REST runs on request
+SpliceAI, dbNSFP, LoF, NMD
 ```
 
 The default profile applied to every call is
@@ -288,16 +288,26 @@ and stay per transcript. `position_scores` is present in `compact`/`standard`
 requested via `vep_options` and are returned under their native VEP keys in
 `full`.
 
-> **Instance-dependent plugins.** `SpliceAI`, `dbNSFP`, and `LoF` are allowlisted
-> (so they can be sent to a VEP instance configured with them) but are **not run
-> by the public Ensembl REST API**. The scores commonly pulled *from* dbNSFP
-> (REVEL, CADD, SIFT, PolyPhen, AlphaMissense) are available via the dedicated
-> toggles above. Requesting an instance-dependent plugin returns the annotation
-> plus a `note` field rather than silently dropping the flag:
->
-> ```json
-> "note": "VEP plugin(s) ['SpliceAI'] are instance-dependent and are not run by the public Ensembl REST API; results for these fields are only populated against a VEP instance configured with the plugin."
-> ```
+### Plugins: LoF (LOFTEE), NMD, SpliceAI
+
+The public Ensembl REST runs these plugins on request: `LoF` and `SpliceAI` on
+both assemblies, `NMD` on GRCh38 only (GRCh37 requests get a `note`). Their
+output appears per transcript in `compact`, `standard` and `full`:
+
+| Field(s) | Toggle | Meaning |
+|----------|--------|---------|
+| `lof`, `lof_filter`, `lof_flags`, `lof_info` | `LoF` | LOFTEE call (`HC`/`LC`), failing filter (e.g. `END_TRUNC`), flags, and raw info (`DIST_FROM_LAST_EXON`, `50_BP_RULE`, ...). |
+| `nmd` | `NMD` | `NMD_escaping_variant` when the stop lies in the last exon or the last 50 bases of the penultimate exon. |
+| `spliceai` | `SpliceAI` | SpliceAI delta scores and positions (`DS_AG`, `DS_AL`, `DS_DG`, `DS_DL`, `DP_*`). |
+
+```json
+{"name": "annotate_variant", "arguments": {"variant": "13-32398489-A-T", "vep_options": {"LoF": "1", "NMD": "1"}}}
+```
+
+`dbNSFP` is forwarded but its caller-chosen fields are not surfaced; the
+response carries a `note` saying so. The scores usually pulled from dbNSFP
+(REVEL, CADD, SIFT, PolyPhen, AlphaMissense) are available via the dedicated
+toggles above.
 
 ### response_mode tiers
 

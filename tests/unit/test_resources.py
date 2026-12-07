@@ -272,7 +272,8 @@ def test_server_capabilities_notes_mention_plugins() -> None:
     blob = " ".join(caps["notes"]).lower()
     assert "spliceai" in blob
     assert "dbnsfp" in blob
-    assert "instance" in blob
+    assert "lof" in blob and "nmd" in blob
+    assert "instance-dependent" not in blob
 
 
 def test_server_capabilities_notes_mention_public_scores() -> None:

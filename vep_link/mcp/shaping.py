@@ -84,6 +84,12 @@ _TRANSCRIPT_FIELDS: tuple[str, ...] = (
     "revel",
     "am_pathogenicity",
     "am_class",
+    "lof",
+    "lof_filter",
+    "lof_flags",
+    "lof_info",
+    "nmd",
+    "spliceai",
 )
 
 # Substitution-level signal fields. A MODIFIER transcript with ALL of these null
@@ -98,6 +104,12 @@ _SIGNAL_FIELDS: tuple[str, ...] = (
     "revel",
     "am_pathogenicity",
     "am_class",
+    "lof",
+    "lof_filter",
+    "lof_flags",
+    "lof_info",
+    "nmd",
+    "spliceai",
 )
 
 # Impact tiers that make a transcript informative regardless of predictor scores.
@@ -210,6 +222,8 @@ def _signature(row: dict[str, Any]) -> tuple[Any, ...]:
     out: list[Any] = []
     for field in _COLLAPSE_SIGNATURE_FIELDS:
         value = projected.get(field)
+        if isinstance(value, dict):  # spliceai is a nested object
+            value = tuple(sorted(value.items()))
         out.append(tuple(value) if isinstance(value, list) else value)
     return tuple(out)
 
