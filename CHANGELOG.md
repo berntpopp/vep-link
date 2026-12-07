@@ -6,6 +6,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [1.3.4] - 2026-12-07
+
 ### Fixed
 
 - Surface LoF (LOFTEE) `lof`/`lof_filter`/`lof_flags`/`lof_info`, `nmd` and `spliceai` per transcript. The public Ensembl REST runs these plugins; vep-link dropped their output and wrongly called them instance-dependent (#151).
