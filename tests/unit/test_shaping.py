@@ -42,6 +42,9 @@ _REP_KEYS = {
     "am_pathogenicity",
     "am_class",
 }
+# Plugin output (LoF=1, NMD=1, SpliceAI=1); absent from the default fixture.
+_PLUGIN_KEYS = {"lof", "lof_filter", "lof_flags", "lof_info", "nmd", "spliceai"}
+_REP_KEYS |= _PLUGIN_KEYS
 
 
 def _empty_annotation() -> dict[str, Any]:
@@ -137,7 +140,7 @@ def test_compact_representative_transcript() -> None:
     assert rep is not None
     # Fully-populated transcript -> carries the whole projected key set; CADD is
     # no longer per-transcript (it is hoisted to position_scores).
-    assert set(rep.keys()) == _REP_KEYS - {"mane_plus_clinical"}  # fixture has none
+    assert set(rep.keys()) == _REP_KEYS - {"mane_plus_clinical"} - _PLUGIN_KEYS
     assert rep["gene_symbol"] == "GENE1"
     assert "cadd_phred" not in rep
     assert rep["transcript_id"] == "ENST00000123456"
@@ -599,3 +602,57 @@ def test_compact_flags_unmatched_requested_transcript() -> None:
         "standard",
     )
     assert standard["requested_transcript_matched"] is False
+
+
+# --- plugin output (issue #151) -------------------------------------------
+
+# Trimmed live Ensembl REST record, LoF=1&NMD=1: BRCA2 last-exon stop
+# 13-32398489-A-T (rs11571833, public). LOFTEE calls it LC/END_TRUNC.
+_BRCA2_LAST_EXON_STOP = {
+    "input": "13 32398489 . A T . . .",
+    "seq_region_name": "13",
+    "start": 32398489,
+    "end": 32398489,
+    "allele_string": "A/T",
+    "strand": 1,
+    "most_severe_consequence": "stop_gained",
+    "transcript_consequences": [
+        {
+            "transcript_id": "ENST00000380152",
+            "gene_symbol": "BRCA2",
+            "consequence_terms": ["stop_gained"],
+            "impact": "HIGH",
+            "canonical": 1,
+            "mane_select": "NM_000059.4",
+            "lof": "LC",
+            "lof_filter": "END_TRUNC",
+            "lof_flags": "PHYLOCSF_WEAK",
+            "lof_info": "DIST_FROM_LAST_EXON:-327,50_BP_RULE:FAIL",
+            "nmd": "NMD_escaping_variant",
+            "spliceai": {"DS_AG": 0, "DS_AL": 0, "DS_DG": 0.01, "DS_DL": 0},
+        }
+    ],
+}
+
+
+def test_compact_surfaces_lof_nmd_and_spliceai() -> None:
+    data = build_annotation(_BRCA2_LAST_EXON_STOP, variant_id="13-32398489-A-T", assembly="GRCh38")
+    rep = shape_annotation(data, ResponseMode.COMPACT)["representative_transcript"]
+    assert rep["lof"] == "LC"
+    assert rep["lof_filter"] == "END_TRUNC"
+    assert rep["lof_flags"] == "PHYLOCSF_WEAK"
+    assert rep["lof_info"].startswith("DIST_FROM_LAST_EXON")
+    assert rep["nmd"] == "NMD_escaping_variant"
+    assert rep["spliceai"]["DS_DG"] == 0.01
+    standard = shape_annotation(data, ResponseMode.STANDARD)["transcript_consequences"]
+    assert standard[0]["lof"] == "LC"
+
+
+def test_collapse_identical_handles_nested_spliceai() -> None:
+    from vep_link.mcp.shaping import collapse_identical
+
+    row = dict(_BRCA2_LAST_EXON_STOP["transcript_consequences"][0])
+    twin = {**row, "transcript_id": "ENST00000999999", "canonical": None, "mane_select": None}
+    collapsed, merged = collapse_identical([row, twin])
+    assert merged == 1
+    assert collapsed[0]["equivalent_transcript_ids"] == ["ENST00000999999"]

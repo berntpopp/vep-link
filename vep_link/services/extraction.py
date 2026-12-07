@@ -60,6 +60,13 @@ _PASSTHROUGH_FIELDS: tuple[str, ...] = (
     "polyphen_score",
     "polyphen_prediction",
     "revel",
+    # plugin output the public REST returns when requested (LoF=1, NMD=1, SpliceAI=1)
+    "lof",
+    "lof_filter",
+    "lof_flags",
+    "lof_info",
+    "nmd",
+    "spliceai",
 )
 
 # Genomic-position scores hoisted to one variant-level ``position_scores`` dict

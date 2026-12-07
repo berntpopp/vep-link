@@ -6,6 +6,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+
+- Surface LoF (LOFTEE) `lof`/`lof_filter`/`lof_flags`/`lof_info`, `nmd` and `spliceai` per transcript. The public Ensembl REST runs these plugins; vep-link dropped their output and wrongly called them instance-dependent (#151).
+- Allowlist `NMD` (GRCh38 only). A `note` now covers only `dbNSFP` (not surfaced) and `NMD` on GRCh37 (not run).
+
 ## [1.3.3] - 2026-12-03
 
 ### Fixed

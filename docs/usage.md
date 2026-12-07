@@ -158,12 +158,12 @@ or to turn a default off (e.g. `{"REVEL": "0"}`).
 {"name": "annotate_variant", "arguments": {"variant": "1-169549811-T-C", "vep_options": {"EVE": "1", "dbscSNV": "1"}}}
 ```
 
-`SpliceAI`, `dbNSFP`, and `LoF` are allowlisted but **not run by the public
-Ensembl REST API**. Requesting one returns the annotation plus an explanatory
-`note` field rather than silently dropping the flag (it only populates against a
-VEP instance configured with the plugin). The scores typically pulled *from*
-dbNSFP — REVEL, CADD, SIFT, PolyPhen, AlphaMissense — are available via the
-dedicated toggles above.
+`LoF` (LOFTEE), `NMD` (GRCh38 only) and `SpliceAI` run on the public Ensembl REST on request
+and add `lof`/`lof_filter`/`lof_flags`/`lof_info`, `nmd` and `spliceai` to each
+transcript (see [mcp-tools](mcp-tools.md)). `dbNSFP` is forwarded but not
+surfaced; the response carries a `note`. The scores typically pulled from dbNSFP
+(REVEL, CADD, SIFT, PolyPhen, AlphaMissense) are available via the dedicated
+toggles above.
 
 ## Workflow 2 — batch annotate (≤200, internal chunking)
 

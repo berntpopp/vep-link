@@ -52,10 +52,10 @@ AlphaMissense) are covered by these toggles. `revel`, `am_pathogenicity`,
 `am_class` and `conservation` ride along in `compact`, so they cost no extra
 round trip.
 
-> **Self-hosted-only caveat.** `dbNSFP`, `SpliceAI` and `LoF` remain allowlisted
-> in `vep_options` for self-hosted VEP instances, but the **public Ensembl REST
-> does not run them** — requesting them against the public endpoint yields no
-> such fields.
+> **Plugins on request.** The public Ensembl REST runs `LoF` (LOFTEE),
+> `SpliceAI` and `dbNSFP` on both assemblies and `NMD` on GRCh38 only (checked
+> 2026-12-07, #151). vep-link surfaces `lof`, `lof_filter`, `lof_flags`, `lof_info`, `nmd`
+> and `spliceai` per transcript. `dbNSFP` output is not surfaced; a `note` says so.
 
 ## Rate-limit etiquette and batch caps
 

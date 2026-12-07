@@ -60,3 +60,13 @@ async def test_liftover_grch37_to_grch38(service: VepService) -> None:
     result = await service.liftover("1-169519049-C-A", GenomeBuild.GRCH37, GenomeBuild.GRCH38)
     assert result["lifted"] is not None
     assert result["to_assembly"] == "GRCh38"
+
+
+async def test_annotate_lof_nmd_plugins_grch38(service: VepService) -> None:
+    # Issue #151: public REST runs LOFTEE and NMD. BRCA2 last-exon stop (rs11571833).
+    result = await service.annotate(
+        "13-32398489-A-T", GenomeBuild.GRCH38, vep_options={"LoF": "1", "NMD": "1"}
+    )
+    rows = result["variants"][0]["transcript_consequences"]
+    assert next(t for t in rows if t.get("lof"))["lof"] in ("HC", "LC")
+    assert any(t.get("nmd") == "NMD_escaping_variant" for t in rows)

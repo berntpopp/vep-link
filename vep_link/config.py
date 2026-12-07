@@ -43,15 +43,11 @@ DEFAULT_VEP_OPTIONS: dict[str, str] = {
     "domains": "1",
 }
 
-# Caller-supplied VEP flags are validated against this allowlist. Two classes:
-#   1. Toggles the public Ensembl REST genuinely serves -- transcript/identifier
-#      annotation plus the precomputed predictor scores (CADD, REVEL,
-#      AlphaMissense, Conservation, EVE, dbscSNV, MaxEntScan, GeneSplicer,
-#      Blosum62). These return data directly.
-#   2. Instance-dependent plugins not run by the public REST (SpliceAI, dbNSFP,
-#      LoF). They stay allowlisted so they can be requested against a configured
-#      VEP instance, but are surfaced in a note rather than silently dropped (see
-#      ``vep_link.mcp.tools._common._INSTANCE_DEPENDENT_PLUGINS``).
+# Caller-supplied VEP flags are validated against this allowlist. Every key is
+# served by the public Ensembl REST (checked 2026-12-07, issue #151):
+# transcript/identifier annotation, the precomputed predictor scores, and the
+# LoF (LOFTEE), NMD (GRCh38 only), SpliceAI and dbNSFP plugins. dbNSFP output
+# is not surfaced by vep-link (see ``vep_link.mcp.tools._common.plugin_note``).
 VEP_OPTION_ALLOWLIST: frozenset[str] = frozenset(
     {
         # transcript / identifier annotation
@@ -96,10 +92,11 @@ VEP_OPTION_ALLOWLIST: frozenset[str] = frozenset(
         "MaxEntScan",
         "GeneSplicer",
         "Phenotypes",
-        # instance-dependent plugins (not run by the public REST)
+        # plugins the public REST runs on request
         "SpliceAI",
         "dbNSFP",
         "LoF",
+        "NMD",
     }
 )
 

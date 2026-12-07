@@ -34,7 +34,7 @@ from vep_link.mcp.tools._common import (
     ensure_upstream_available,
     new_request_id,
     next_command,
-    spliceai_dbnsfp_note,
+    plugin_note,
     validate_vep_options,
 )
 from vep_link.mcp.untrusted_content import enforce_untrusted_text_limits
@@ -172,8 +172,9 @@ def register_annotate_tools(
                 default=None,
                 description=(
                     "Optional VEP flag overrides (keys must be in the allowlist; "
-                    "call get_capabilities for the set). Plugins like SpliceAI / "
-                    "dbNSFP are instance-dependent."
+                    "call get_capabilities for the set). LoF=1 (LOFTEE), NMD=1 "
+                    "(GRCh38 only) and SpliceAI=1 add lof/lof_filter/lof_flags/"
+                    "lof_info, nmd and spliceai to each transcript."
                 ),
             ),
         ] = None,
@@ -215,7 +216,7 @@ def register_annotate_tools(
                     next_commands=_annotate_next_commands(first_id, assembly, truncated=truncated),
                 ),
             }
-            note = spliceai_dbnsfp_note(vep_options)
+            note = plugin_note(vep_options, assembly)
             if note is not None:
                 payload["note"] = note
             return payload
@@ -303,7 +304,7 @@ def register_annotate_tools(
                     assembly=assembly,
                 ),
             }
-            note = spliceai_dbnsfp_note(vep_options)
+            note = plugin_note(vep_options, assembly)
             if note is not None:
                 payload["note"] = note
             return payload
