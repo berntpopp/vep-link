@@ -505,7 +505,10 @@ class VepService:
         lifted = f"{seq_region}-{start}-{ref}-{alt}"
         warnings: list[dict] = []
         if self._settings.LIFTOVER_VALIDATE_REF:
-            target_ref = await self._client.sequence_region_ref(seq_region, start, to_build)
+            # The whole REF: comparing one base would reject every deletion/MNV.
+            target_ref = await self._client.sequence_region_ref(
+                seq_region, start, to_build, length=len(ref)
+            )
             if target_ref is not None and target_ref != ref.upper():
                 # The carried REF is wrong for the target build: drop the alleles.
                 lifted = f"{seq_region}-{start}"

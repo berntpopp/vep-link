@@ -102,3 +102,10 @@ def test_project_recode_fields_keeps_only_requested() -> None:
     assert set(projected) == {"input", "id", "vcf_string", "hgvsg", "spdi"}
     # None -> unchanged (full documented set).
     assert project_recode_fields(result, None) == result
+
+
+def test_mitochondrial_vcf_strings_are_canonical() -> None:
+    # Shape of the live Variant Recoder reply for rs199474657 (m.3243A>G/T).
+    payload = [{"T": {"vcf_string": ["MT-3243-A-T"]}, "G": {"vcf_string": ["MT-3243-A-G"]}}]
+    assert canonical_vcf_strings(payload) == ["MT-3243-A-G", "MT-3243-A-T"]
+    assert vep_vcf_strings([{"vcf_string": "MT-3243-A-G"}]) == ["MT-3243-A-G"]

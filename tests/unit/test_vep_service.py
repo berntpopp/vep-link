@@ -133,8 +133,11 @@ class FakeEnsemblClient:
             raise self.assembly_map_error
         return self.assembly_map_return
 
-    async def sequence_region_ref(self, chrom: str, pos: int, build: GenomeBuild) -> str | None:
+    async def sequence_region_ref(
+        self, chrom: str, pos: int, build: GenomeBuild, *, length: int = 1
+    ) -> str | None:
         self.sequence_region_ref_calls.append({"chrom": chrom, "pos": pos, "build": build})
+        self.sequence_region_ref_length = length
         if self.sequence_region_ref_error:
             raise self.sequence_region_ref_error
         return self.sequence_region_ref_return
@@ -539,6 +542,16 @@ async def test_liftover_keeps_alleles_when_ref_matches(
     assert result["warnings"] == []
     # The lifted locus (target build) was the one validated.
     assert client.sequence_region_ref_calls[-1] == {"chrom": "1", "pos": 1064, "build": GRCH38}
+
+
+async def test_liftover_validates_the_whole_multi_base_ref(
+    service: VepService, client: FakeEnsemblClient
+) -> None:
+    client.sequence_region_ref_return = "AT"
+    result = await service.liftover("1-1000-AT-A", GRCH37, GRCH38)
+    assert client.sequence_region_ref_length == 2
+    assert result["lifted"] == "1-1064-AT-A"
+    assert result["warnings"] == []
 
 
 async def test_liftover_drops_alleles_and_warns_on_ref_mismatch(

@@ -201,16 +201,18 @@ class EnsemblClient:
 
     # -- sequence (liftover REF validation) --------------------------------
 
-    async def sequence_region_ref(self, chrom: str, pos: int, build: GenomeBuild) -> str | None:
-        """Return the single reference base at ``chrom:pos`` in ``build`` (upper).
+    async def sequence_region_ref(
+        self, chrom: str, pos: int, build: GenomeBuild, *, length: int = 1
+    ) -> str | None:
+        """Return the ``length`` reference bases from ``chrom:pos`` in ``build`` (upper).
 
-        Reads ``/sequence/region`` for a 1-bp window. ``content-type`` is forced
+        Reads ``/sequence/region`` for that window. ``content-type`` is forced
         to JSON via the query param so Ensembl returns ``{"seq": ...}`` rather than
         FASTA. Always reads the main host with ``coord_system_version`` so the
         liftover does not depend on grch37.rest.ensembl.org.
         Returns ``None`` when the response carries no usable ``seq``.
         """
-        region = f"{chrom}:{pos}..{pos}"
+        region = f"{chrom}:{pos}..{pos + length - 1}"
         url = f"{self._settings.map_url(build)}{SEQUENCE_REGION_PATH}/{quote(region, safe='')}"
         params = {"coord_system_version": build.value, "content-type": "application/json"}
         payload = await self._http.get_json(url, params)

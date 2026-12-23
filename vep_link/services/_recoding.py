@@ -16,7 +16,7 @@ from typing import Any
 from vep_link.exceptions import UpstreamInputError
 
 # A canonical genomic VCF string: contig-pos-ref-alt, ACGT alleles only.
-_VCF_STRING_RE = re.compile(r"^[0-9XYM]+-\d+-[ACGT]+-[ACGT]+$")
+_VCF_STRING_RE = re.compile(r"^(?:\d+|X|Y|MT?)-\d+-[ACGT]+-[ACGT]+$")
 
 # Keys on a recoder entry that are metadata, not alternate-allele objects.
 _NON_ALLELE_KEYS = frozenset({"input", "id", "seq_region_name"})

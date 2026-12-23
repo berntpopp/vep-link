@@ -478,7 +478,7 @@ async def run_mcp_tool(
         # (e.g. variant_recoder) works on the other build (see meta_hint()).
         if code in _RETRYABLE_CODES and ctx.health is not None:
             if ctx.assembly:
-                ctx.health.record_failure(ctx.assembly, exc)
+                ctx.health.observe_error(ctx.assembly, exc)
             advice = ctx.health.meta_hint().get("advice")
             if advice:
                 recovery = f"{recovery} {advice}"
@@ -492,11 +492,11 @@ async def run_mcp_tool(
 
     # Success: record a healthy outcome, stamp the live upstream hint + timing,
     # inject the flat-banner success key, and emit the call metric.
-    if ctx.health is not None:
+    if ctx.health is not None and isinstance(result, dict):
         if ctx.assembly:
-            ctx.health.record_success(ctx.assembly)
-        if isinstance(result, dict):
-            _inject_upstream(result, ctx)
+            cached = get_cache_status() == "hit"
+            ctx.health.observe_result(ctx.assembly, result, cached=cached)
+        _inject_upstream(result, ctx)
     elapsed_ms = 0
     if isinstance(result, dict):
         result.setdefault("success", True)

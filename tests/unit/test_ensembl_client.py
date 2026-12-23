@@ -362,6 +362,19 @@ async def test_sequence_region_ref_returns_uppercased_base(client: EnsemblClient
 
 
 @respx.mock
+async def test_sequence_region_ref_reads_the_requested_length(client: EnsemblClient) -> None:
+    route = respx.get(url__regex=rf"{GRCH38_BASE}/sequence/region/human/.*").mock(
+        return_value=httpx.Response(200, json={"seq": "att"})
+    )
+    try:
+        ref = await client.sequence_region_ref("1", 1000, GenomeBuild.GRCH38, length=3)
+    finally:
+        await client.aclose()
+    assert ref == "ATT"
+    assert "1:1000..1002" in str(route.calls.last.request.url.path)
+
+
+@respx.mock
 async def test_sequence_region_ref_none_when_no_seq(client: EnsemblClient) -> None:
     respx.get(url__regex=rf"{GRCH38_BASE}/sequence/region/human/.*").mock(
         return_value=httpx.Response(200, json={})
