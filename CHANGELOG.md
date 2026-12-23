@@ -6,6 +6,19 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [1.3.6] - 2026-12-23
+
+### Fixed
+
+- A host that refuses this server (HTTP 401/403) is reported as `blocked`, with matching advice, instead of `recovering` or `degraded`, and is probed only every 10 minutes (`VEP_LINK_HEALTH_BLOCKED_PROBE_INTERVAL_SECONDS`) so the probe cannot prolong a volume block. This completes #129.
+- Mitochondrial rsIDs and HGVS resolve again: Ensembl's `MT-...` coordinates were discarded, so for example rs199474657 (m.3243A>G) came back as `not_found`.
+- Liftover compares the whole REF with the target assembly. It compared one base, so every deletion or multi-base REF lost its alleles with a false `ref_not_validated` warning.
+- The circuit breaker follows Ensembl only: this server's own queue and rate limits no longer mark a healthy host down, a cache hit no longer marks a failing host healthy, and a batch in which every input failed upstream counts as a failure.
+
+### Changed
+
+- Refreshed the dependency lock and the pinned CodeQL action.
+
 ## [1.3.5] - 2026-12-07
 
 ### Changed

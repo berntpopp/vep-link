@@ -8,7 +8,7 @@ import respx
 
 from vep_link.api.health import UpstreamHealth
 from vep_link.config import Settings
-from vep_link.exceptions import EnsemblApiError
+from vep_link.exceptions import EnsemblApiError, RateLimitedError, UpstreamBlockedError
 from vep_link.models.enums import GenomeBuild
 
 GRCH38_PING = "https://rest.ensembl.org/info/ping"
@@ -215,3 +215,79 @@ async def test_probe_records_the_ensembl_release_as_data_version(
     assert h.data_version("GRCh38") == "115"
     assert h.data_version("GRCh37") == "live"
     assert h.data_version(None) == "live"
+
+
+# --- refusal by Ensembl and breaker signals (#129) ---------------------------
+
+
+@respx.mock
+async def test_blocked_host_is_named_and_probed_slowly(health_settings: Settings) -> None:
+    clock = FakeClock()
+    ping38 = respx.get(url__startswith=GRCH38_PING).mock(return_value=httpx.Response(403))
+    respx.get(url__startswith="https://rest.ensembl.org/info/data").mock(
+        return_value=httpx.Response(200, json={"releases": [115]})
+    )
+    respx.get(url__startswith="https://grch37.rest.ensembl.org").mock(
+        return_value=httpx.Response(200, json={"ping": 1, "releases": [115]})
+    )
+    h = UpstreamHealth(health_settings, clock=clock)
+    try:
+        await h.refresh()
+        assert h.status_for("GRCh38") == "blocked"
+        advice = h.meta_hint()["advice"]
+        assert "refusing this server" in advice
+        assert "GRCh38 is degraded" not in advice
+
+        clock.advance(health_settings.HEALTH_BLOCKED_PROBE_INTERVAL_SECONDS - 1)
+        await h.refresh()
+        assert ping38.call_count == 1  # still backing off
+        assert h.status_for("GRCh38") == "blocked"
+
+        ping38.mock(return_value=httpx.Response(200, json={"ping": 1}))
+        clock.advance(1)
+        await h.refresh()
+        assert ping38.call_count == 2
+        assert h.status_for("GRCh38") == "ok"
+    finally:
+        await h.aclose()
+
+
+def test_blocked_survives_the_half_open_state(health_settings: Settings) -> None:
+    clock = FakeClock()
+    h = UpstreamHealth(health_settings, clock=clock)
+    for _ in range(3):
+        h.record_failure("GRCh38", UpstreamBlockedError("refused"))
+    clock.advance(31)
+    assert h.allow("GRCh38") is True
+    assert h.status_for("GRCh38") == "blocked"  # not "recovering"
+
+
+def test_local_rate_limit_does_not_trip_the_breaker(health_settings: Settings) -> None:
+    h = UpstreamHealth(health_settings, clock=FakeClock())
+    for _ in range(5):
+        h.observe_error("GRCh38", RateLimitedError("local queue full"))
+    assert h.status_for("GRCh38") == "ok"
+    upstream_429 = RateLimitedError("HTTP 429")
+    upstream_429.__cause__ = RuntimeError("response")
+    for _ in range(3):
+        h.observe_error("GRCh38", upstream_429)
+    assert h.status_for("GRCh38") == "down"
+
+
+def test_cache_hit_and_failed_batch_are_not_successes(health_settings: Settings) -> None:
+    h = UpstreamHealth(health_settings, clock=FakeClock())
+    h.record_failure("GRCh38", UpstreamBlockedError("refused"))
+    h.observe_result("GRCh38", {"result": {}}, cached=True)
+    assert h.status_for("GRCh38") == "blocked"
+    row = {"error_code": "upstream_unavailable", "error_subcode": "upstream_blocked"}
+    h.observe_result("GRCh38", {"results": [], "errors": [row]}, cached=False)
+    assert h.status_for("GRCh38") == "blocked"
+
+    down = {"results": [], "errors": [{"error_code": "upstream_unavailable"}]}
+    for _ in range(3):
+        h.observe_result("GRCh37", down, cached=False)
+    assert h.status_for("GRCh37") == "down"
+    h.observe_result(
+        "GRCh37", {"results": [], "errors": [{"error_code": "not_found"}]}, cached=False
+    )
+    assert h.status_for("GRCh37") == "ok"

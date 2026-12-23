@@ -33,6 +33,7 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
 from vep_link.config import Settings
+from vep_link.exceptions import RateLimitedError, UpstreamBlockedError
 from vep_link.models.enums import GenomeBuild
 
 if TYPE_CHECKING:
@@ -55,6 +56,9 @@ class _HostState:
     latency_ms: int | None = None
     last_error: str | None = None
     release: str | None = None
+    # Ensembl refuses this server (HTTP 401/403) until a real success proves otherwise.
+    blocked: bool = False
+    next_probe_at: float = 0.0
 
 
 @dataclass
@@ -104,6 +108,8 @@ class UpstreamHealth:
         st.state = "closed"
         st.consecutive_failures = 0
         st.last_error = None
+        st.blocked = False
+        st.next_probe_at = 0.0
 
     def record_failure(self, assembly: str | GenomeBuild, error: object | None = None) -> None:
         st = self._host(assembly)
@@ -117,6 +123,9 @@ class UpstreamHealth:
             # fixed short form (the class name) is preferred over str(error)
             # because the raw text can carry injection prose the sanitizer keeps.
             st.last_error = type(error).__name__
+        if isinstance(error, UpstreamBlockedError):
+            st.blocked = True
+            st.next_probe_at = self.clock() + self.settings.HEALTH_BLOCKED_PROBE_INTERVAL_SECONDS
         if st.state == "open":
             # Already open: do not extend the cooldown window.
             return
@@ -129,6 +138,38 @@ class UpstreamHealth:
         if st.consecutive_failures >= self.settings.CIRCUIT_FAILURE_THRESHOLD:
             st.state = "open"
             st.opened_at = self.clock()
+
+    def observe_error(self, assembly: str | GenomeBuild, error: BaseException) -> None:
+        """Feed a retryable tool error to the breaker, unless Ensembl never saw the call.
+
+        A RateLimitedError without an upstream cause is this server's own queue or
+        rate limit: a burst of local calls must not mark a healthy host down.
+        """
+        if isinstance(error, RateLimitedError) and error.__cause__ is None:
+            return
+        self.record_failure(assembly, error)
+
+    def observe_result(
+        self, assembly: str | GenomeBuild, result: dict[str, Any], *, cached: bool
+    ) -> None:
+        """Feed a successful tool result to the breaker.
+
+        A cache hit proves nothing about the host. A batch in which every input
+        failed upstream is a failure, although the tool call itself succeeded.
+        """
+        if cached:
+            return
+        errors = result.get("errors") or []
+        if errors and not result.get("results"):
+            if any(e.get("error_subcode") == "upstream_blocked" for e in errors):
+                self.record_failure(assembly, UpstreamBlockedError("batch refused"))
+                return
+            if any(e.get("error_code") == "upstream_unavailable" for e in errors):
+                self.record_failure(assembly)
+                return
+            if any(e.get("error_code") == "rate_limited" for e in errors):
+                return  # upstream or local: not known here, so no signal either way
+        self.record_success(assembly)
 
     def allow(self, assembly: str | GenomeBuild) -> bool:
         """Whether a call to ``assembly`` should proceed (fail fast when open)."""
@@ -191,9 +232,10 @@ class UpstreamHealth:
         return (self._host(assembly).release if assembly else None) or "live"
 
     async def refresh(self) -> None:
-        """Probe every host (used by the background poller)."""
+        """Probe every host, except one that refused us recently (#129)."""
         for assembly in _ASSEMBLIES:
-            await self.probe(assembly)
+            if self.clock() >= self._host(assembly).next_probe_at:
+                await self.probe(assembly)
 
     # -- views -------------------------------------------------------------
 
@@ -205,6 +247,8 @@ class UpstreamHealth:
         trips at ``CIRCUIT_FAILURE_THRESHOLD``. The breaker (``allow``) governs the
         stronger fail-fast action and stays conservative to avoid flapping.
         """
+        if st.blocked:
+            return "blocked"
         if st.state == "open":
             return "down"
         if st.state == "half_open":
@@ -246,7 +290,17 @@ class UpstreamHealth:
         degraded = [n for n, s in statuses.items() if s not in ("ok", "unknown")]
         if degraded:
             healthy = [n for n, s in statuses.items() if s == "ok"]
-            advice = f"Ensembl {', '.join(degraded)} is degraded."
+            blocked = [n for n in degraded if statuses[n] == "blocked"]
+            down = [n for n in degraded if statuses[n] != "blocked"]
+            parts = []
+            if blocked:
+                parts.append(
+                    f"Ensembl {', '.join(blocked)} is refusing this server (HTTP 401/403); it is"
+                    " not down and the input is not the problem."
+                )
+            if down:
+                parts.append(f"Ensembl {', '.join(down)} is degraded.")
+            advice = " ".join(parts)
             if healthy:
                 # Endpoint-honest: health is tracked PER HOST via /info/ping, not
                 # per endpoint. A host answering ping does NOT prove the specific
@@ -259,8 +313,10 @@ class UpstreamHealth:
                     " retry that build only if a result on it is acceptable, and treat a"
                     " repeat failure as an endpoint-wide (not host-specific) outage."
                 )
-            else:
+            elif down:
                 advice += " Retry shortly with backoff."
+            else:
+                advice += " Retry much later."
             hint["advice"] = advice
         return hint
 

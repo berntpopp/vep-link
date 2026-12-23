@@ -199,6 +199,9 @@ class Settings(BaseSettings):
     HEALTH_PROBE_ENABLED: bool = True
     HEALTH_PROBE_INTERVAL_SECONDS: float = 60.0
     HEALTH_PROBE_TIMEOUT: float = 8.0
+    # While a host refuses this server (HTTP 401/403), probe it only this often:
+    # frequent pings can prolong a volume block (#129).
+    HEALTH_BLOCKED_PROBE_INTERVAL_SECONDS: float = 600.0
     CIRCUIT_FAILURE_THRESHOLD: int = 3
     CIRCUIT_COOLDOWN_SECONDS: float = 30.0
 

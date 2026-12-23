@@ -36,6 +36,7 @@ uv run vep-link config --validate
 | `VEP_LINK_HEALTH_PROBE_ENABLED` | `true` | Run the background upstream-health probe. |
 | `VEP_LINK_HEALTH_PROBE_INTERVAL_SECONDS` | `60` | Seconds between `/info/ping` probes per host. |
 | `VEP_LINK_HEALTH_PROBE_TIMEOUT` | `8` | Per-probe timeout (s). |
+| `VEP_LINK_HEALTH_BLOCKED_PROBE_INTERVAL_SECONDS` | `600` | Seconds between probes of a host that refuses this server (HTTP 401/403). |
 | `VEP_LINK_CIRCUIT_FAILURE_THRESHOLD` | `3` | Consecutive failures before a host's circuit opens. |
 | `VEP_LINK_CIRCUIT_COOLDOWN_SECONDS` | `30` | Open-circuit cooldown before a recovery probe. |
 | `VEP_LINK_MCP_TRANSPORT` | `unified` | `unified` (host + MCP) or `http` (MCP only). |
