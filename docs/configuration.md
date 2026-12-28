@@ -18,6 +18,7 @@ uv run vep-link config --validate
 | `VEP_LINK_REQUEST_TIMEOUT` | `30` | Per-attempt upstream read timeout (s). |
 | `VEP_LINK_CONNECT_TIMEOUT` | `10.0` | Connection (TCP/TLS) timeout (s) — fast-fail on a stalled handshake. |
 | `VEP_LINK_OVERALL_DEADLINE_SECONDS` | `45.0` | Hard wall-clock cap on one request across all retries. |
+| `VEP_LINK_HGVS_RECODER_DEADLINE_SECONDS` | `8.0` | Wall-clock cap for the Variant Recoder step on HGVS inputs before falling back to VEP's own HGVS endpoint. |
 | `VEP_LINK_HGVS_FALLBACK_DEADLINE_SECONDS` | `15.0` | Slice of the overall deadline reserved for the VEP-HGVS fallback when the Variant Recoder fails for an HGVS input (recoder + fallback never exceed the overall deadline). |
 | `VEP_LINK_BATCH_DEADLINE_SECONDS` | `48.0` | Wall-clock budget for a whole `annotate_variants_batch` call, every phase included; must be below the 55 s per-call cap (enforced). Unfinished inputs become per-input `upstream_unavailable` / `upstream_timeout` errors; finished results are returned. |
 | `VEP_LINK_MAX_CONCURRENCY` | `5` | Concurrent upstream request cap. |

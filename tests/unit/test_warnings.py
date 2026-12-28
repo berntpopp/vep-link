@@ -9,6 +9,7 @@ from __future__ import annotations
 from vep_link.services.warnings import (
     multiple_alts_warning,
     ref_not_validated_warning,
+    resolved_via_vep_hgvs_warning,
 )
 
 
@@ -26,3 +27,15 @@ def test_ref_not_validated_warning_shape() -> None:
     assert w["code"] == "ref_not_validated"
     assert w["context"] == {"expected_ref": "T", "carried_ref": "C"}
     assert "target assembly" in w["message"].lower()
+
+
+def test_resolved_via_vep_hgvs_warning_with_timing() -> None:
+    w = resolved_via_vep_hgvs_warning(recoder_elapsed_ms=8012, fallback_elapsed_ms=340)
+    assert w["code"] == "resolved_via_vep_hgvs"
+    assert w["context"] == {
+        "resolution_path": "vep_hgvs",
+        "unavailable": "variant_recoder",
+        "recoder_elapsed_ms": 8012,
+        "fallback_elapsed_ms": 340,
+    }
+    assert "8012 ms" in w["message"]

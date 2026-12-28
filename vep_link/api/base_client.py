@@ -327,10 +327,12 @@ class BaseHTTPClient:
             rate_wait_ms = int((slot_start - wait_start) * 1000)
             slot_wait_ms = int((attempt_start - slot_start) * 1000)
             status[0] = None
+            attempt_budget = max(0.05, op_deadline - loop.time())
             try:
-                return await self._read_capped(
-                    send, client, self._attempt_timeout(remaining), on_response
-                )
+                async with asyncio.timeout(attempt_budget):
+                    return await self._read_capped(
+                        send, client, self._attempt_timeout(attempt_budget), on_response
+                    )
             except httpx.TooManyRedirects as exc:
                 raise DisallowedURLError(OUTBOUND_POLICY_ERROR) from exc
             except httpx.HTTPStatusError as exc:
@@ -355,7 +357,7 @@ class BaseHTTPClient:
                     raise EnsemblApiError(f"Upstream HTTP {code} for {url}") from exc
                 if code == 429:
                     retry_after = _parse_retry_after(exc.response.headers.get("Retry-After"))
-            except httpx.TimeoutException as exc:
+            except (httpx.TimeoutException, TimeoutError) as exc:
                 last_exc = exc
                 if is_last:
                     raise UpstreamTimeoutError(f"Upstream request timed out: {url}") from exc
@@ -427,7 +429,7 @@ def _raise_terminal(last_exc: BaseException | None, url: str) -> None:
     layer classifies the budget-exhausted outcome the same as a normal
     retries-exhausted outcome.
     """
-    if isinstance(last_exc, httpx.TimeoutException) or (
+    if isinstance(last_exc, (httpx.TimeoutException, TimeoutError)) or (
         isinstance(last_exc, httpx.HTTPStatusError) and last_exc.response.status_code == 408
     ):
         raise UpstreamTimeoutError(f"Upstream deadline exceeded (timeout): {url}") from last_exc

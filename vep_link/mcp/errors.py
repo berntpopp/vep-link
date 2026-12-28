@@ -366,6 +366,22 @@ def _inject_upstream(envelope: dict[str, Any], ctx: McpErrorContext) -> None:
         meta.setdefault("upstream", ctx.health.meta_hint())
 
 
+def _inject_fallback(result: dict[str, Any], meta: dict[str, Any]) -> None:
+    """Surface HGVS recoder fallback details in ``_meta.fallback`` when used (#140)."""
+    for warning in result.get("warnings") or ():
+        if isinstance(warning, dict) and warning.get("code") == "resolved_via_vep_hgvs":
+            wctx = warning.get("context") or {}
+            fb: dict[str, Any] = {
+                "path": wctx.get("resolution_path", "vep_hgvs"),
+                "reason": f"{wctx.get('unavailable', 'variant_recoder')}_unavailable",
+            }
+            for key in ("recoder_elapsed_ms", "fallback_elapsed_ms"):
+                if key in wctx:
+                    fb[key] = wctx[key]
+            meta["fallback"] = fb
+            return
+
+
 def _stamp_elapsed(envelope: dict[str, Any], start: float) -> int:
     """Stamp ``elapsed_ms`` + ``upstream_ms`` + ``cache_status`` into ``_meta.timing``.
 
@@ -509,6 +525,7 @@ async def run_mcp_tool(
             meta = {}
             result["_meta"] = meta
         meta["unsafe_for_clinical_use"] = True
+        _inject_fallback(result, meta)
         if ctx.tool_name not in _OPS_TOOLS:
             result = _frame_payload(result)
             # Response-Envelope v1.2 provenance, stamped here once for every data tool.

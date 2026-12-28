@@ -58,19 +58,32 @@ def ref_not_validated_warning(*, expected: str, carried: str) -> dict[str, Any]:
     }
 
 
-def resolved_via_vep_hgvs_warning() -> dict[str, Any]:
+def resolved_via_vep_hgvs_warning(
+    *, recoder_elapsed_ms: int | None = None, fallback_elapsed_ms: int | None = None
+) -> dict[str, Any]:
     """Signal that HGVS was resolved by VEP's HGVS parser because the recoder failed.
 
-    Names the resolution path (#111): the coordinate is VEP's single pick, not the
-    Variant Recoder's full allele set.
+    Names the resolution path (#111, #140) and records how long the unavailable
+    recoder step took: the coordinate is VEP's single pick, not the Variant
+    Recoder's full allele set.
     """
+    context: dict[str, Any] = {"resolution_path": "vep_hgvs", "unavailable": "variant_recoder"}
+    message = (
+        "Ensembl Variant Recoder was unavailable; the HGVS was resolved through "
+        "VEP's own HGVS endpoint instead."
+    )
+    if recoder_elapsed_ms is not None:
+        context["recoder_elapsed_ms"] = recoder_elapsed_ms
+        message = (
+            f"Ensembl Variant Recoder was unavailable (failed after {recoder_elapsed_ms} ms); "
+            "the HGVS was resolved through VEP's own HGVS endpoint instead."
+        )
+    if fallback_elapsed_ms is not None:
+        context["fallback_elapsed_ms"] = fallback_elapsed_ms
     return {
         "code": "resolved_via_vep_hgvs",
-        "message": (
-            "Ensembl Variant Recoder was unavailable; the HGVS was resolved through "
-            "VEP's own HGVS endpoint instead."
-        ),
-        "context": {"resolution_path": "vep_hgvs", "unavailable": "variant_recoder"},
+        "message": message,
+        "context": context,
     }
 
 

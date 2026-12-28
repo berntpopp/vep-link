@@ -490,3 +490,105 @@ def test_endpoint_label_never_carries_the_input() -> None:
     assert _endpoint(f"{BASE}/variant_recoder/human/rs6025") == "/variant_recoder/human"
     assert _endpoint(f"{BASE}/vep/human/hgvs/NM_000059.3%3Ac.274G%3EA") == "/vep/human/hgvs"
     assert _endpoint(f"{BASE}/map/human/GRCh37/1%3A5..5/GRCh38") == "/map/human"
+
+
+# --- #140: Variant Recoder down -> bounded fallback + _meta.fallback ----------
+
+
+@respx.mock
+async def test_annotate_hgvs_recoder_down_returns_bounded_and_names_fallback() -> None:
+    """Acceptance (#140): hanging recoder falls back within bound and reports fallback in _meta."""
+    import time
+
+    import jsonschema
+
+    from tests.unit.test_envelope_schema_v1_2 import SCHEMA
+    from tests.unit.test_tools import structured
+    from vep_link.mcp.facade import create_vep_mcp
+
+    async def hang(_request: httpx.Request) -> httpx.Response:
+        await asyncio.sleep(30)
+        return httpx.Response(200, json=[])
+
+    respx.post(RECODER_POST_URL).mock(side_effect=hang)
+    respx.get(url__startswith=f"{BASE}/vep/human/hgvs/").mock(
+        return_value=httpx.Response(
+            200, json=[{"input": "NM_006576.4:c.1273C>A", "vcf_string": "1-1000-A-T"}]
+        )
+    )
+    bodies: list[list[str]] = []
+    _mock_region(bodies)
+
+    cfg = Settings(
+        MAX_RETRIES=0,
+        RATE_LIMIT_PER_SECOND=0.0,
+        COALESCE_WINDOW_MS=0,
+        HGVS_RECODER_DEADLINE_SECONDS=0.2,
+    )
+    client = EnsemblClient(cfg)
+    svc = VepService(client, cfg)
+    start = time.perf_counter()
+    try:
+        data = structured(
+            await create_vep_mcp(service_factory=lambda: svc).call_tool(
+                "annotate_variant", {"variant": "NM_006576.4:c.1273C>A"}
+            )
+        )
+    finally:
+        await client.aclose()
+
+    elapsed = time.perf_counter() - start
+    assert elapsed < 2.0
+    assert data["success"] is True
+    jsonschema.validate(data, SCHEMA)
+    assert data["results"][0]["variant_id"] == "1-1000-A-T"
+    fb = data["_meta"]["fallback"]
+    assert fb["path"] == "vep_hgvs"
+    assert fb["reason"] == "variant_recoder_unavailable"
+    assert isinstance(fb["recoder_elapsed_ms"], int) and fb["recoder_elapsed_ms"] >= 150
+    assert isinstance(fb["fallback_elapsed_ms"], int) and fb["fallback_elapsed_ms"] >= 0
+    assert any(w["code"] == "resolved_via_vep_hgvs" for w in data["warnings"])
+
+
+@respx.mock
+async def test_403_on_hgvs_and_open_circuit_keep_upstream_blocked() -> None:
+    """#129: HGVS 403 skips vep_hgvs fallback, and fail-fast on open circuit stays upstream_blocked."""
+    from tests.unit.test_tools import structured
+    from vep_link.api.health import UpstreamHealth
+    from vep_link.mcp.facade import create_vep_mcp
+
+    recoder = respx.post(RECODER_POST_URL).mock(return_value=httpx.Response(403))
+    vep_hgvs = respx.get(url__startswith=f"{BASE}/vep/human/hgvs/").mock(
+        return_value=httpx.Response(403)
+    )
+    cfg = Settings(
+        MAX_RETRIES=0,
+        RATE_LIMIT_PER_SECOND=0.0,
+        COALESCE_WINDOW_MS=0,
+        CIRCUIT_FAILURE_THRESHOLD=1,
+    )
+    client = EnsemblClient(cfg)
+    svc = VepService(client, cfg)
+    health = UpstreamHealth(cfg)
+    facade = create_vep_mcp(service_factory=lambda: svc, health_factory=lambda: health)
+    try:
+        first = structured(
+            await facade.call_tool("annotate_variant", {"variant": "NM_006576.4:c.1273C>A"})
+        )
+        # Second call fails fast at circuit breaker (threshold=1) without touching Ensembl.
+        second = structured(
+            await facade.call_tool("annotate_variant", {"variant": "NM_006576.4:c.1273C>A"})
+        )
+    finally:
+        await client.aclose()
+        await health.aclose()
+
+    assert recoder.call_count == 1
+    assert vep_hgvs.call_count == 0
+    for env in (first, second):
+        assert (env["error_code"], env["error_subcode"]) == (
+            "upstream_unavailable",
+            "upstream_blocked",
+        )
+        assert env["recovery_action"] != "reformulate_input"
+        assert env["_meta"]["upstream"]["GRCh38"] == "blocked"

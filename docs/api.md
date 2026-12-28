@@ -99,6 +99,7 @@ Present on every success and error payload:
 | `next_commands` | `list` | Ready-to-call follow-up steps (`{tool, arguments}`). `resolve_variant` suggests `annotate_variant`; `annotate_variant` suggests `recode_variant`, `liftover_variant`, and a widen-to-`all` re-call when the `standard` view is truncated. |
 | `transcripts` | `object` | `annotate_variant` only, `standard` tier: `{shown, total}` when the transcript list was filtered/capped (absent otherwise). |
 | `assembly` | `str` | Included only when the call has an assembly context (e.g. `GRCh38`). |
+| `fallback` | `object` | Present only when a fallback resolution path was used (e.g. Variant Recoder unavailable on an HGVS input): `{path, reason, recoder_elapsed_ms?, fallback_elapsed_ms?}`. |
 
 ### `provenance` block (`annotate_variant`)
 
@@ -122,7 +123,7 @@ which owns hard failures. Each entry is `{code, message, context}`:
 | `multiple_alts` | A single input resolved to several ALT alleles (all returned in `results[]`). For a protein-change input, the allele whose representative `hgvsp` matches comes first and is named. | `{count, variants, matches_protein_change?}` |
 | `ref_not_validated` | A lifted REF did not match the target-assembly reference base (alleles omitted; coordinate-only `lifted`). | `{expected_ref, carried_ref}` |
 | `requested_transcript_not_found` | The HGVS names a transcript (NM_/ENST) that is not among the transcripts VEP returned; the representative (and `gene_symbol`) is another transcript, and the variant carries `requested_transcript_matched: false`. | `{requested_transcript, chosen_transcript, chosen_mane_select}` |
-| `resolved_via_vep_hgvs` | The Variant Recoder failed upstream, so the HGVS was resolved through VEP's own HGVS endpoint (single pick). | `{resolution_path, unavailable}` |
+| `resolved_via_vep_hgvs` | The Variant Recoder failed upstream, so the HGVS was resolved through VEP's own HGVS endpoint (single pick). Also surfaced in `_meta.fallback`. | `{resolution_path, unavailable, recoder_elapsed_ms?, fallback_elapsed_ms?}` |
 
 The codes are advertised in `get_capabilities` under `warning_codes`.
 

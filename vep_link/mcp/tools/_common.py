@@ -19,7 +19,7 @@ import uuid
 from typing import TYPE_CHECKING, Any
 
 from vep_link.config import VEP_OPTION_ALLOWLIST
-from vep_link.exceptions import EnsemblApiError, UpstreamInputError
+from vep_link.exceptions import EnsemblApiError, UpstreamBlockedError, UpstreamInputError
 
 if TYPE_CHECKING:
     from vep_link.api.health import UpstreamHealth
@@ -88,6 +88,12 @@ def ensure_upstream_available(health: UpstreamHealth | None, assembly: str) -> N
     gets an instant, clearly-advised error instead of waiting out a timeout.
     """
     if health is not None and not health.allow(assembly):
+        if health.status_for(assembly) == "blocked":
+            raise UpstreamBlockedError(
+                f"Ensembl {assembly} REST is currently refusing this server (HTTP 401/403; "
+                "circuit open); failing fast without calling upstream. Do not reword the "
+                "input; retry much later."
+            )
         raise EnsemblApiError(
             f"Ensembl {assembly} REST is currently degraded (circuit open); failing "
             "fast without calling upstream. Retry after the cooldown."

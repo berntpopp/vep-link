@@ -140,11 +140,17 @@ class EnsemblClient:
             return await self._http.post_json(post_url, {"ids": ids}, params, deadline=deadline)
 
         key = (post_url, fields, deadline)
+        start = asyncio.get_running_loop().time() if deadline is not None else 0.0
         entries = await self._batcher.submit(key, variant, post, _recoder_input)
         if entries:
             return entries
+        get_deadline = (
+            max(0.5, deadline - (asyncio.get_running_loop().time() - start))
+            if deadline is not None
+            else None
+        )
         url = f"{self._settings.recoder_url(build)}{RECODER_GET_PATH}/{quote(variant, safe='')}"
-        return await self._http.get_json(url, params, deadline=deadline)
+        return await self._http.get_json(url, params, deadline=get_deadline)
 
     async def recoder_post(
         self, ids: list[str], build: GenomeBuild, *, fields: str = "vcf_string"
