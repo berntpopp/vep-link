@@ -148,6 +148,9 @@ class Settings(BaseSettings):
     REQUEST_TIMEOUT: int = 30
     CONNECT_TIMEOUT: float = 10.0
     OVERALL_DEADLINE_SECONDS: float = 45.0
+    # Cap for the Variant Recoder step on HGVS inputs before falling back to VEP's
+    # own HGVS endpoint (#140): keeps a dead/slow recoder well below 30 s.
+    HGVS_RECODER_DEADLINE_SECONDS: float = Field(default=8.0, gt=0)
     # Slice of OVERALL_DEADLINE_SECONDS reserved for the VEP-HGVS fallback when the
     # recoder fails (#111): recoder + fallback never exceed the overall deadline.
     HGVS_FALLBACK_DEADLINE_SECONDS: float = 15.0

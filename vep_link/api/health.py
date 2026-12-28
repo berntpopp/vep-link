@@ -125,7 +125,11 @@ class UpstreamHealth:
             st.last_error = type(error).__name__
         if isinstance(error, UpstreamBlockedError):
             st.blocked = True
-            st.next_probe_at = self.clock() + self.settings.HEALTH_BLOCKED_PROBE_INTERVAL_SECONDS
+            # Do not push an active backoff window forward on repeat/fail-fast errors.
+            if self.clock() >= st.next_probe_at:
+                st.next_probe_at = (
+                    self.clock() + self.settings.HEALTH_BLOCKED_PROBE_INTERVAL_SECONDS
+                )
         if st.state == "open":
             # Already open: do not extend the cooldown window.
             return

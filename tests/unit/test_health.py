@@ -262,6 +262,20 @@ def test_blocked_survives_the_half_open_state(health_settings: Settings) -> None
     assert h.status_for("GRCh38") == "blocked"  # not "recovering"
 
 
+def test_blocked_repeat_failures_do_not_extend_probe_backoff(health_settings: Settings) -> None:
+    clock = FakeClock()
+    h = UpstreamHealth(health_settings, clock=clock)
+    h.record_failure("GRCh38", UpstreamBlockedError("refused"))
+    first_probe_at = h._host("GRCh38").next_probe_at
+    clock.advance(120)
+    h.record_failure("GRCh38", UpstreamBlockedError("refused again"))
+    assert h._host("GRCh38").next_probe_at == first_probe_at
+    # Once the backoff window elapses, a new 403 starts a fresh backoff window.
+    clock.advance(health_settings.HEALTH_BLOCKED_PROBE_INTERVAL_SECONDS)
+    h.record_failure("GRCh38", UpstreamBlockedError("still refused"))
+    assert h._host("GRCh38").next_probe_at > first_probe_at
+
+
 def test_local_rate_limit_does_not_trip_the_breaker(health_settings: Settings) -> None:
     h = UpstreamHealth(health_settings, clock=FakeClock())
     for _ in range(5):

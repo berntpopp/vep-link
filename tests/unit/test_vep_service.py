@@ -32,6 +32,7 @@ from vep_link.exceptions import (
     EnsemblApiError,
     RateLimitedError,
     UnsupportedContigError,
+    UpstreamBlockedError,
     UpstreamInputError,
     UpstreamTimeoutError,
 )
@@ -767,14 +768,54 @@ async def test_annotate_batch_expands_multi_allelic_input_to_every_alt(
 async def test_hgvs_recoder_plus_fallback_stay_within_one_overall_deadline(
     service: VepService, client: FakeEnsemblClient, settings: Settings
 ) -> None:
-    """A single call must not stack the fallback on top of the recoder budget (probe: 60 s)."""
+    """Recoder uses its short cap and recoder + fallback never exceed one overall budget (#140)."""
     client.recoder_get_error = UpstreamTimeoutError("recoder timed out")
     client.vep_hgvs_vcf_return = [{"vcf_string": "1-1000-A-T"}]
     await service.resolve("NM_006576.4:c.1273C>A", GRCH38)
-    overall, reserve = settings.OVERALL_DEADLINE_SECONDS, settings.HGVS_FALLBACK_DEADLINE_SECONDS
-    # The recoder leaves the reserve free; the fallback gets only what is left of ONE budget.
-    assert client.recoder_get_calls[0]["deadline"] == overall - reserve
+    overall = settings.OVERALL_DEADLINE_SECONDS
+    reserve = settings.HGVS_FALLBACK_DEADLINE_SECONDS
+    recoder_cap = settings.HGVS_RECODER_DEADLINE_SECONDS
+    assert client.recoder_get_calls[0]["deadline"] == min(recoder_cap, overall - reserve)
+    assert client.recoder_get_calls[0]["deadline"] + client.vep_hgvs_vcf_deadline <= overall
     assert reserve <= client.vep_hgvs_vcf_deadline <= overall
+
+
+async def test_hgvs_recoder_blocked_does_not_call_vep_hgvs_fallback(
+    service: VepService, client: FakeEnsemblClient
+) -> None:
+    """HTTP 401/403 refusal on recoder must not hit the same blocked host again (#129)."""
+    client.recoder_get_error = UpstreamBlockedError("Ensembl refused this server (HTTP 403)")
+    with pytest.raises(UpstreamBlockedError, match="refused"):
+        await service.annotate("NM_006576.4:c.1273C>A", GRCH38)
+    assert client.vep_hgvs_vcf_calls == []
+
+
+async def test_hgvs_fallback_warning_records_elapsed_ms(
+    service: VepService, client: FakeEnsemblClient
+) -> None:
+    """Fallback warning reports recoder and fallback step timings (#140)."""
+    client.recoder_get_error = UpstreamTimeoutError("recoder timed out")
+    client.vep_hgvs_vcf_return = [{"vcf_string": "1-1000-A-T"}]
+    result = await service.annotate("NM_006576.4:c.1273C>A", GRCH38)
+    warning = next(w for w in result["warnings"] if w["code"] == "resolved_via_vep_hgvs")
+    assert isinstance(warning["context"]["recoder_elapsed_ms"], int)
+    assert warning["context"]["recoder_elapsed_ms"] >= 0
+    assert isinstance(warning["context"]["fallback_elapsed_ms"], int)
+    assert warning["context"]["fallback_elapsed_ms"] >= 0
+    assert "ms" in warning["message"]
+
+
+async def test_recoder_results_are_cached_across_resolve_and_annotate(
+    service: VepService, client: FakeEnsemblClient
+) -> None:
+    """Recoding the same variant for resolve, annotate, and options reuses the recoder cache (#140)."""
+    client.recoder_get_return = [
+        {"id": "rs123", "input": "rs123", "A": {"vcf_string": ["1-1000-A-T"]}}
+    ]
+    await service.resolve("rs123", GRCH38)
+    await service.annotate("rs123", GRCH38)
+    await service.annotate("rs123", GRCH38, vep_options={"SpliceAI": "1"})
+    assert len(client.recoder_get_calls) == 1
 
 
 # --- D3: the batch deadline covers EVERY phase, inside the hard per-call cap ---

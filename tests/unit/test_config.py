@@ -23,6 +23,7 @@ def test_defaults() -> None:
     assert s.REQUEST_TIMEOUT == 30
     assert s.CONNECT_TIMEOUT == 10.0
     assert s.OVERALL_DEADLINE_SECONDS == 45.0
+    assert s.HGVS_RECODER_DEADLINE_SECONDS == 8.0
     assert s.MCP_PATH == "/mcp"
 
 

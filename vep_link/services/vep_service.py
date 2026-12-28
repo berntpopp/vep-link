@@ -29,6 +29,8 @@ from __future__ import annotations
 import asyncio
 import json
 
+from async_lru import alru_cache
+
 from vep_link.api.ensembl_client import EnsemblClient
 from vep_link.config import Settings
 from vep_link.exceptions import (
@@ -36,6 +38,7 @@ from vep_link.exceptions import (
     DataNotFoundError,
     EnsemblApiError,
     UnsupportedContigError,
+    UpstreamBlockedError,
     UpstreamInputError,
     UpstreamTimeoutError,
     VepLinkError,
@@ -162,6 +165,11 @@ class VepService:
         self._resolve_cached = telemetry_cache(self._resolve_impl, maxsize=maxsize, ttl=ttl)
         self._annotate_cached = telemetry_cache(self._annotate_impl, maxsize=maxsize, ttl=ttl)
         self._recode_cached = telemetry_cache(self._recode_impl, maxsize=maxsize, ttl=ttl)
+        # Cache Variant Recoder coordinate lookups across resolve/annotate/options (#140)
+        # without touching request-scoped cache_status telemetry.
+        self._recoder_canonicals = alru_cache(maxsize=maxsize, ttl=ttl)(
+            self._recoder_canonicals_impl
+        )
 
     async def aclose(self) -> None:
         """Close the underlying Ensembl client."""
@@ -169,34 +177,62 @@ class VepService:
 
     # -- canonicalization --------------------------------------------------
 
+    def _hgvs_recoder_deadline(self) -> float:
+        """Bounded budget for the Variant Recoder step on HGVS inputs (#140)."""
+        headroom = max(
+            1.0,
+            self._settings.OVERALL_DEADLINE_SECONDS - self._settings.HGVS_FALLBACK_DEADLINE_SECONDS,
+        )
+        return min(self._settings.HGVS_RECODER_DEADLINE_SECONDS, headroom)
+
+    async def _recoder_canonicals_impl(
+        self, kind_value: str, value: str, build_value: str
+    ) -> tuple[str, ...]:
+        deadline = self._hgvs_recoder_deadline() if kind_value == InputKind.HGVS.value else None
+        payload = await self._client.recoder_get(value, GenomeBuild(build_value), deadline=deadline)
+        return tuple(canonical_vcf_strings(payload))
+
     async def _recode(self, vi: VariantInput, build: GenomeBuild) -> tuple[list[str], list[dict]]:
         """Recode an rsID/HGVS to its canonical alts, plus any resolution-path warning.
 
         When the Variant Recoder fails upstream for an HGVS input, VEP's own HGVS
-        endpoint is tried before giving up (#111); the path is named in a warning.
+        endpoint is tried before giving up (#111, #140); the path and recoder
+        wait time are named in a warning (and surfaced in ``_meta.fallback``).
         """
         if vi.kind is not InputKind.HGVS:
-            return canonical_vcf_strings(await self._client.recoder_get(vi.value, build)), []
-        # Recoder + fallback share ONE overall budget, so a call never outlasts a
-        # plain recoder call (45 s); the fallback keeps at least its reserved slice.
+            return list(await self._recoder_canonicals(vi.kind.value, vi.value, build.value)), []
+        # Recoder + fallback share ONE overall budget, with a short recoder cap (#140)
+        # so an unavailable recoder falls back well below 30 s.
         loop = asyncio.get_running_loop()
-        budget_end = loop.time() + self._settings.OVERALL_DEADLINE_SECONDS
+        recoder_start = loop.time()
+        budget_end = recoder_start + self._settings.OVERALL_DEADLINE_SECONDS
         reserve = self._settings.HGVS_FALLBACK_DEADLINE_SECONDS
         try:
-            payload = await self._client.recoder_get(
-                vi.value, build, deadline=self._settings.OVERALL_DEADLINE_SECONDS - reserve
-            )
+            canonicals = await self._recoder_canonicals(vi.kind.value, vi.value, build.value)
+        except UpstreamBlockedError:
+            # Ensembl refused this server: do not hit the same blocked host again (#129).
+            raise
         except (EnsemblApiError, UpstreamTimeoutError) as exc:
-            remaining = max(reserve, budget_end - loop.time())
+            recoder_elapsed_ms = max(0, int((loop.time() - recoder_start) * 1000))
+            remaining = max(1.0, min(reserve, budget_end - loop.time()))
+            fallback_start = loop.time()
             try:
                 payload = await self._client.vep_hgvs_vcf(vi.value, build, deadline=remaining)
                 alts = vep_vcf_strings(payload)
+            except UpstreamBlockedError:
+                raise
             except EnsemblApiError, UpstreamTimeoutError:
                 raise type(exc)(_BOTH_HGVS_PATHS_FAILED) from exc
             if not alts:
                 raise
-            return alts, [resolved_via_vep_hgvs_warning()]
-        return canonical_vcf_strings(payload), []
+            fallback_elapsed_ms = max(0, int((loop.time() - fallback_start) * 1000))
+            return alts, [
+                resolved_via_vep_hgvs_warning(
+                    recoder_elapsed_ms=recoder_elapsed_ms,
+                    fallback_elapsed_ms=fallback_elapsed_ms,
+                )
+            ]
+        return list(canonicals), []
 
     async def _canonical_lines(
         self, variant: str, build: GenomeBuild, allele: str | None
